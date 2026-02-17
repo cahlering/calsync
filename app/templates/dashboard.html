@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - CalSync{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-2">
+    <h1>Dashboard</h1>
+    <div class="flex gap-1">
+        <form action="/sync/all" method="post" style="display: inline;">
+            <button type="submit" class="btn btn-primary">Sync All Calendars</button>
+        </form>
+        <form action="/sync/detect-conflicts" method="post" style="display: inline;">
+            <button type="submit" class="btn btn-outline">Detect Conflicts</button>
+        </form>
+    </div>
+</div>
+
+<!-- Stats -->
+<div class="grid grid-3 mb-2">
+    <div class="card">
+        <div class="stat">
+            <div class="stat-value">{{ stats.calendars }}</div>
+            <div class="stat-label">Calendars</div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="stat">
+            <div class="stat-value">{{ stats.events }}</div>
+            <div class="stat-label">Total Events</div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="stat">
+            <div class="stat-value">{{ stats.conflicts }}</div>
+            <div class="stat-label">Pending Conflicts</div>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <!-- Connected Calendars -->
+    <div class="card">
+        <div class="card-header">
+            <h2>Connected Calendars</h2>
+            <a href="/calendars" class="btn btn-outline btn-sm">View All</a>
+        </div>
+        {% if calendars %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Source</th>
+                    <th>Events</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cal in calendars[:5] %}
+                <tr>
+                    <td>
+                        <span class="calendar-color" style="background: {{ cal.color or '#3498db' }}"></span>
+                        {{ cal.name }}
+                    </td>
+                    <td><span class="badge badge-primary">{{ cal.source_type }}</span></td>
+                    <td>{{ cal.event_count }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-muted text-center">No calendars connected yet.</p>
+        <p class="text-center mt-1">
+            <a href="/calendars" class="btn btn-primary">Add Calendar</a>
+        </p>
+        {% endif %}
+    </div>
+
+    <!-- Upcoming Events -->
+    <div class="card">
+        <div class="card-header">
+            <h2>Upcoming Events</h2>
+            <a href="/events" class="btn btn-outline btn-sm">View All</a>
+        </div>
+        {% if upcoming_events %}
+        <div class="event-list">
+            {% for event in upcoming_events[:5] %}
+            <div class="event-item">
+                <div class="event-time">
+                    {% if event.all_day %}
+                    All day
+                    {% else %}
+                    {{ event.start_time.strftime('%H:%M') }}
+                    {% endif %}
+                </div>
+                <div class="event-details">
+                    <div class="event-title">
+                        <span class="calendar-color" style="background: {{ event.calendar_color or '#3498db' }}"></span>
+                        {{ event.title }}
+                    </div>
+                    {% if event.location %}
+                    <div class="event-location">{{ event.location }}</div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-muted text-center">No upcoming events.</p>
+        {% endif %}
+    </div>
+</div>
+
+{% if stats.conflicts > 0 %}
+<div class="card mt-2">
+    <div class="card-header">
+        <h2>Attention Needed</h2>
+    </div>
+    <p>You have <strong>{{ stats.conflicts }}</strong> calendar conflicts that need resolution.</p>
+    <a href="/conflicts" class="btn btn-warning mt-1">Review Conflicts</a>
+</div>
+{% endif %}
+{% endblock %}

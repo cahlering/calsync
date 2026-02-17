@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+
+{% block title %}Events - CalSync{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-2">
+    <h1>Events</h1>
+    <a href="/api/export/all" class="btn btn-outline">Export All (ICS)</a>
+</div>
+
+<!-- Filters -->
+<div class="card mb-2">
+    <form method="get" action="/events" class="flex gap-1 items-center" style="flex-wrap: wrap;">
+        <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 150px;">
+            <select name="calendar_id" class="form-control">
+                <option value="">All Calendars</option>
+                {% for cal in calendars %}
+                <option value="{{ cal.id }}" {% if selected_calendar == cal.id %}selected{% endif %}>
+                    {{ cal.name }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+            <input type="date" name="start_after" class="form-control" value="{{ start_after or '' }}" placeholder="From">
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+            <input type="date" name="start_before" class="form-control" value="{{ start_before or '' }}" placeholder="To">
+        </div>
+        <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 150px;">
+            <input type="text" name="search" class="form-control" value="{{ search or '' }}" placeholder="Search events...">
+        </div>
+        <button type="submit" class="btn btn-primary">Filter</button>
+        <a href="/events" class="btn btn-outline">Clear</a>
+    </form>
+</div>
+
+<!-- Events Table -->
+<div class="card">
+    <div class="card-header">
+        <h2>
+            {% if selected_calendar %}
+            Events from {{ calendar_name }}
+            {% else %}
+            All Events
+            {% endif %}
+        </h2>
+        <span class="text-muted">{{ total }} event(s)</span>
+    </div>
+
+    {% if events %}
+    <table>
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Time</th>
+                <th>Event</th>
+                <th>Calendar</th>
+                <th>Location</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for event in events %}
+            <tr>
+                <td>{{ event.start_time.strftime('%Y-%m-%d') }}</td>
+                <td>
+                    {% if event.all_day %}
+                    <span class="badge badge-success">All day</span>
+                    {% else %}
+                    {{ event.start_time.strftime('%H:%M') }} - {{ event.end_time.strftime('%H:%M') }}
+                    {% endif %}
+                </td>
+                <td>
+                    <div class="event-title">
+                        <a href="/events/{{ event.id }}" style="color: inherit; text-decoration: none;">
+                            {{ event.title }}
+                        </a>
+                    </div>
+                    {% if event.description %}
+                    <div class="text-muted" style="font-size: 0.85rem; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                        {{ event.description }}
+                    </div>
+                    {% endif %}
+                    {% if event.recurrence_rule %}
+                    <span class="badge badge-warning">Recurring</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <span class="calendar-color" style="background: {{ event.calendar_color or '#3498db' }}"></span>
+                    {{ event.calendar_name }}
+                </td>
+                <td>{{ event.location or '-' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <!-- Pagination -->
+    {% if total > limit %}
+    <div class="flex justify-between items-center mt-2" style="padding: 1rem 0;">
+        <span class="text-muted">
+            Showing {{ offset + 1 }} - {{ [offset + limit, total]|min }} of {{ total }}
+        </span>
+        <div class="flex gap-1">
+            {% if offset > 0 %}
+            <a href="?{{ query_string }}&offset={{ offset - limit }}" class="btn btn-outline btn-sm">Previous</a>
+            {% endif %}
+            {% if offset + limit < total %}
+            <a href="?{{ query_string }}&offset={{ offset + limit }}" class="btn btn-outline btn-sm">Next</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% else %}
+    <p class="text-muted text-center" style="padding: 2rem;">
+        {% if search or start_after or start_before or selected_calendar %}
+        No events match your filters.
+        {% else %}
+        No events yet. <a href="/calendars">Add a calendar</a> to see events.
+        {% endif %}
+    </p>
+    {% endif %}
+</div>
+{% endblock %}

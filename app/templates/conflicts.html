@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}Conflicts - CalSync{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-2">
+    <h1>Conflicts</h1>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h2>Pending Conflicts</h2>
+        <span class="text-muted">{{ conflicts|length }} conflict(s)</span>
+    </div>
+
+    {% if conflicts %}
+    {% for conflict in conflicts %}
+    <div class="conflict-item" style="border: 1px solid var(--gray-200); border-radius: 8px; padding: 1rem; margin-bottom: 1rem;">
+        <div class="flex justify-between items-center mb-1">
+            <span class="badge badge-warning">{{ conflict.conflict_type }}</span>
+            <span class="text-muted">Detected: {{ conflict.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
+        </div>
+
+        <div class="grid grid-2" style="gap: 1rem;">
+            <!-- Event A -->
+            <div style="background: var(--gray-100); padding: 1rem; border-radius: 4px;">
+                <h4 style="margin-bottom: 0.5rem;">
+                    <span class="calendar-color" style="background: {{ conflict.event_a.calendar_color or '#3498db' }}"></span>
+                    {{ conflict.event_a.title }}
+                </h4>
+                <p class="text-muted" style="font-size: 0.85rem;">
+                    {{ conflict.event_a.start_time.strftime('%Y-%m-%d %H:%M') }} - {{ conflict.event_a.end_time.strftime('%H:%M') }}
+                </p>
+                {% if conflict.event_a.location %}
+                <p class="text-muted" style="font-size: 0.85rem;">{{ conflict.event_a.location }}</p>
+                {% endif %}
+                <form action="/conflicts/{{ conflict.id }}/resolve" method="post" style="margin-top: 0.5rem;">
+                    <input type="hidden" name="resolution" value="resolved_a">
+                    <button type="submit" class="btn btn-success btn-sm">Keep This</button>
+                </form>
+            </div>
+
+            <!-- Event B -->
+            <div style="background: var(--gray-100); padding: 1rem; border-radius: 4px;">
+                <h4 style="margin-bottom: 0.5rem;">
+                    <span class="calendar-color" style="background: {{ conflict.event_b.calendar_color or '#e74c3c' }}"></span>
+                    {{ conflict.event_b.title }}
+                </h4>
+                <p class="text-muted" style="font-size: 0.85rem;">
+                    {{ conflict.event_b.start_time.strftime('%Y-%m-%d %H:%M') }} - {{ conflict.event_b.end_time.strftime('%H:%M') }}
+                </p>
+                {% if conflict.event_b.location %}
+                <p class="text-muted" style="font-size: 0.85rem;">{{ conflict.event_b.location }}</p>
+                {% endif %}
+                <form action="/conflicts/{{ conflict.id }}/resolve" method="post" style="margin-top: 0.5rem;">
+                    <input type="hidden" name="resolution" value="resolved_b">
+                    <button type="submit" class="btn btn-success btn-sm">Keep This</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="flex gap-1 mt-1">
+            <form action="/conflicts/{{ conflict.id }}/resolve" method="post">
+                <input type="hidden" name="resolution" value="ignored">
+                <button type="submit" class="btn btn-outline btn-sm">Ignore Conflict</button>
+            </form>
+        </div>
+    </div>
+    {% endfor %}
+
+    {% else %}
+    <div class="text-center" style="padding: 3rem;">
+        <p style="font-size: 3rem; margin-bottom: 1rem;">&#10003;</p>
+        <h3>No Conflicts</h3>
+        <p class="text-muted">All your calendars are in sync with no conflicts.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

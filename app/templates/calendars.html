@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+
+{% block title %}Calendars - CalSync{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-2">
+    <h1>Calendars</h1>
+</div>
+
+<div class="grid grid-2">
+    <!-- Upload ICS File -->
+    <div class="card">
+        <div class="card-header">
+            <h2>Upload ICS File</h2>
+        </div>
+        <form action="/calendars/upload" method="post" enctype="multipart/form-data" id="uploadForm">
+            <div class="upload-area" id="dropZone">
+                <p>Drag and drop an .ics file here</p>
+                <p class="text-muted">or</p>
+                <input type="file" name="file" id="fileInput" accept=".ics" style="display: none;">
+                <button type="button" class="btn btn-outline" onclick="document.getElementById('fileInput').click()">
+                    Choose File
+                </button>
+                <p class="text-muted mt-1" id="fileName"></p>
+            </div>
+
+            <div class="form-group mt-2">
+                <label for="name">Calendar Name (optional)</label>
+                <input type="text" name="name" id="name" class="form-control" placeholder="My Calendar">
+            </div>
+
+            <div class="form-group">
+                <label for="color">Color</label>
+                <input type="color" name="color" id="color" value="#3498db" class="form-control" style="height: 40px; padding: 4px;">
+            </div>
+
+            <button type="submit" class="btn btn-primary" id="uploadBtn" disabled>Upload Calendar</button>
+        </form>
+    </div>
+
+    <!-- Connect External Calendar -->
+    <div class="card">
+        <div class="card-header">
+            <h2>Connect External Calendar</h2>
+        </div>
+        <div class="grid" style="gap: 0.75rem;">
+            <a href="/auth/google" class="btn btn-outline" style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem;">
+                <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+                Google Calendar
+            </a>
+            <a href="/auth/microsoft" class="btn btn-outline" style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem;">
+                <svg width="18" height="18" viewBox="0 0 23 23"><path fill="#f25022" d="M1 1h10v10H1z"/><path fill="#00a4ef" d="M1 12h10v10H1z"/><path fill="#7fba00" d="M12 1h10v10H12z"/><path fill="#ffb900" d="M12 12h10v10H12z"/></svg>
+                Microsoft Outlook
+            </a>
+            <a href="/auth/apple" class="btn btn-outline" style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem;">
+                <svg width="18" height="18" viewBox="0 0 24 24"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg>
+                Apple Calendar
+            </a>
+        </div>
+        {% if google_configured %}
+        <p class="text-muted text-center mt-2" style="font-size: 0.85rem;">
+            Click Google Calendar to connect your account
+        </p>
+        {% else %}
+        <p class="text-muted text-center mt-2" style="font-size: 0.85rem;">
+            Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env to enable Google Calendar
+        </p>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Calendar List -->
+<div class="card mt-2">
+    <div class="card-header">
+        <h2>Your Calendars</h2>
+        <span class="text-muted">{{ calendars|length }} calendar(s)</span>
+    </div>
+    {% if calendars %}
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Source</th>
+                <th>Events</th>
+                <th>Last Synced</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for cal in calendars %}
+            <tr>
+                <td>
+                    <span class="calendar-color" style="background: {{ cal.color or '#3498db' }}"></span>
+                    {{ cal.name }}
+                </td>
+                <td><span class="badge badge-primary">{{ cal.source_type }}</span></td>
+                <td>{{ cal.event_count }}</td>
+                <td>
+                    {% if cal.last_synced %}
+                    {{ cal.last_synced.strftime('%Y-%m-%d %H:%M') }}
+                    {% else %}
+                    Never
+                    {% endif %}
+                </td>
+                <td>
+                    <div class="flex gap-1">
+                        <a href="/events?calendar_id={{ cal.id }}" class="btn btn-outline btn-sm">Events</a>
+                        <a href="/api/export/calendar/{{ cal.id }}" class="btn btn-outline btn-sm">Export</a>
+                        <form action="/calendars/{{ cal.id }}/sync" method="post" style="display: inline;">
+                            <button type="submit" class="btn btn-outline btn-sm">Sync</button>
+                        </form>
+                        <form action="/calendars/{{ cal.id }}/delete" method="post" style="display: inline;"
+                              onsubmit="return confirm('Delete {{ cal.name }}? This will remove all events.');">
+                            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="text-muted text-center">No calendars connected yet. Upload an ICS file or connect an external calendar to get started.</p>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const fileName = document.getElementById('fileName');
+    const uploadBtn = document.getElementById('uploadBtn');
+
+    // Drag and drop handlers
+    dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('dragover');
+    });
+
+    dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('dragover');
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        const files = e.dataTransfer.files;
+        if (files.length > 0 && files[0].name.endsWith('.ics')) {
+            fileInput.files = files;
+            updateFileName(files[0].name);
+        }
+    });
+
+    fileInput.addEventListener('change', () => {
+        if (fileInput.files.length > 0) {
+            updateFileName(fileInput.files[0].name);
+        }
+    });
+
+    function updateFileName(name) {
+        fileName.textContent = name;
+        uploadBtn.disabled = false;
+    }
+</script>
+{% endblock %}

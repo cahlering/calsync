@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block title %}{{ event.title }} - CalSync{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-2">
+    <div>
+        <a href="/events" class="text-muted" style="text-decoration: none;">&larr; Back to Events</a>
+        <h1 class="mt-1">{{ event.title }}</h1>
+    </div>
+    <div class="flex gap-1">
+        <a href="/api/export/calendar/{{ event.calendar_id }}" class="btn btn-outline btn-sm">Export Calendar</a>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <!-- Event Details -->
+    <div class="card">
+        <div class="card-header">
+            <h2>Event Details</h2>
+            {% if event.recurrence_rule %}
+            <span class="badge badge-warning">Recurring</span>
+            {% endif %}
+        </div>
+
+        <table style="width: 100%;">
+            <tr>
+                <td style="width: 120px; padding: 0.5rem 0; color: var(--gray-600);">Calendar</td>
+                <td style="padding: 0.5rem 0;">
+                    <span class="calendar-color" style="background: {{ event.calendar_color or '#3498db' }}"></span>
+                    {{ event.calendar_name }}
+                </td>
+            </tr>
+            <tr>
+                <td style="padding: 0.5rem 0; color: var(--gray-600);">Date</td>
+                <td style="padding: 0.5rem 0;">
+                    {{ event.start_time.strftime('%A, %B %d, %Y') }}
+                </td>
+            </tr>
+            <tr>
+                <td style="padding: 0.5rem 0; color: var(--gray-600);">Time</td>
+                <td style="padding: 0.5rem 0;">
+                    {% if event.all_day %}
+                    <span class="badge badge-success">All Day</span>
+                    {% else %}
+                    {{ event.start_time.strftime('%H:%M') }} - {{ event.end_time.strftime('%H:%M') }}
+                    {% if event.timezone %}
+                    <span class="text-muted">({{ event.timezone }})</span>
+                    {% endif %}
+                    {% endif %}
+                </td>
+            </tr>
+            {% if event.location %}
+            <tr>
+                <td style="padding: 0.5rem 0; color: var(--gray-600);">Location</td>
+                <td style="padding: 0.5rem 0;">{{ event.location }}</td>
+            </tr>
+            {% endif %}
+            {% if event.recurrence_rule %}
+            <tr>
+                <td style="padding: 0.5rem 0; color: var(--gray-600);">Recurrence</td>
+                <td style="padding: 0.5rem 0;"><code>{{ event.recurrence_rule }}</code></td>
+            </tr>
+            {% endif %}
+        </table>
+
+        {% if event.description %}
+        <div class="mt-2">
+            <h3 style="font-size: 0.9rem; color: var(--gray-600); margin-bottom: 0.5rem;">Description</h3>
+            <div style="background: var(--gray-100); padding: 1rem; border-radius: 4px; white-space: pre-wrap;">{{ event.description }}</div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Metadata -->
+    <div class="card">
+        <div class="card-header">
+            <h2>Metadata</h2>
+        </div>
+
+        <table style="width: 100%;">
+            <tr>
+                <td style="width: 120px; padding: 0.5rem 0; color: var(--gray-600);">Event ID</td>
+                <td style="padding: 0.5rem 0;">{{ event.id }}</td>
+            </tr>
+            <tr>
+                <td style="padding: 0.5rem 0; color: var(--gray-600);">UID</td>
+                <td style="padding: 0.5rem 0;"><code style="font-size: 0.8rem;">{{ event.uid }}</code></td>
+            </tr>
+            <tr>
+                <td style="padding: 0.5rem 0; color: var(--gray-600);">Last Modified</td>
+                <td style="padding: 0.5rem 0;">{{ event.last_modified.strftime('%Y-%m-%d %H:%M') }}</td>
+            </tr>
+            <tr>
+                <td style="padding: 0.5rem 0; color: var(--gray-600);">Imported</td>
+                <td style="padding: 0.5rem 0;">{{ event.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+            </tr>
+            <tr>
+                <td style="padding: 0.5rem 0; color: var(--gray-600);">Checksum</td>
+                <td style="padding: 0.5rem 0;"><code style="font-size: 0.7rem;">{{ event.checksum[:16] }}...</code></td>
+            </tr>
+        </table>
+
+        <div class="mt-2">
+            <form action="/events/{{ event.id }}/delete" method="post"
+                  onsubmit="return confirm('Delete this event?');">
+                <button type="submit" class="btn btn-danger btn-sm">Delete Event</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% if conflicts %}
+<div class="card mt-2">
+    <div class="card-header">
+        <h2>Related Conflicts</h2>
+    </div>
+    <p>This event is involved in {{ conflicts|length }} conflict(s).</p>
+    <a href="/conflicts" class="btn btn-warning btn-sm mt-1">Review Conflicts</a>
+</div>
+{% endif %}
+{% endblock %}
