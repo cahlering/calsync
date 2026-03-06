@@ -97,11 +97,40 @@ async def calendars_page(
     db: Session = Depends(get_db),
 ):
     """Calendars management page."""
+    import json
+    from app.services import google_cal
+
     calendars = db.query(Calendar).order_by(Calendar.created_at.desc()).all()
     calendars_data = [get_calendar_with_count(db, c) for c in calendars]
 
     # Check if Google OAuth is configured
     google_configured = bool(settings.google_client_id and settings.google_client_secret)
+
+    # Google calendars for the "import to Google" form
+    google_calendars = [c for c in calendars_data if c["source_type"] == SourceType.GOOGLE.value]
+
+    # Fetch available Google calendars if an account is already connected
+    available_google_calendars = []
+    existing_google = db.query(Calendar).filter(
+        Calendar.source_type == SourceType.GOOGLE
+    ).first()
+    if existing_google and existing_google.credentials:
+        try:
+            credentials_data = json.loads(existing_google.credentials)
+            credentials_data, refreshed = google_cal.refresh_credentials_if_needed(credentials_data)
+            if refreshed:
+                existing_google.credentials = json.dumps(credentials_data)
+                db.commit()
+            imported_ids = {
+                c.external_id for c in db.query(Calendar).filter(
+                    Calendar.source_type == SourceType.GOOGLE
+                ).all()
+            }
+            for cal in google_cal.list_google_calendars(credentials_data):
+                if cal["id"] not in imported_ids:
+                    available_google_calendars.append(cal)
+        except Exception:
+            pass
 
     return templates.TemplateResponse("calendars.html", {
         "request": request,
@@ -110,7 +139,135 @@ async def calendars_page(
         "message": message,
         "error": error,
         "google_configured": google_configured,
+        "available_google_calendars": available_google_calendars,
+        "google_calendars": google_calendars,
     })
+
+
+@router.post("/calendars/url/to-google")
+async def import_url_to_google_calendar(
+    request: Request,
+    url: str = Form(...),
+    calendar_id: int = Form(...),
+    db: Session = Depends(get_db),
+):
+    """Fetch a webcal/iCal URL and write its events into a Google Calendar."""
+    import httpx
+    import json
+    from app.services import google_cal
+    from app.services.ics_parser import parse_ics_content
+
+    calendar = db.query(Calendar).filter(
+        Calendar.id == calendar_id,
+        Calendar.source_type == SourceType.GOOGLE,
+    ).first()
+    if not calendar or not calendar.credentials or not calendar.external_id:
+        return RedirectResponse(url="/calendars?error=Google+Calendar+not+found", status_code=303)
+
+    if not url.startswith(("http://", "https://", "webcal://")):
+        return RedirectResponse(url="/calendars?error=Invalid+URL", status_code=303)
+
+    fetch_url = url.replace("webcal://", "https://", 1)
+
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=30) as client:
+            response = await client.get(fetch_url)
+            response.raise_for_status()
+            content = response.content
+    except Exception as e:
+        return RedirectResponse(
+            url=f"/calendars?error=Failed+to+fetch+URL:+{str(e)}", status_code=303
+        )
+
+    try:
+        events = parse_ics_content(content, calendar.id)
+    except Exception as e:
+        return RedirectResponse(
+            url=f"/calendars?error=Failed+to+parse+calendar:+{str(e)}", status_code=303
+        )
+
+    credentials_data = json.loads(calendar.credentials)
+    credentials_data, refreshed = google_cal.refresh_credentials_if_needed(credentials_data)
+    if refreshed:
+        calendar.credentials = json.dumps(credentials_data)
+        db.commit()
+
+    try:
+        inserted, skipped = google_cal.import_events_to_google(
+            credentials_data, calendar.external_id, events
+        )
+    except Exception as e:
+        return RedirectResponse(
+            url=f"/calendars?error=Failed+to+write+to+Google+Calendar:+{str(e)}", status_code=303
+        )
+
+    return RedirectResponse(
+        url=f"/calendars?message={inserted}+events+added+to+{calendar.name},+{skipped}+skipped",
+        status_code=303,
+    )
+
+
+@router.post("/calendars/url")
+async def import_calendar_url(
+    request: Request,
+    url: str = Form(...),
+    name: Optional[str] = Form(None),
+    color: Optional[str] = Form("#3498db"),
+    db: Session = Depends(get_db),
+):
+    """Handle iCal URL import from web form."""
+    import httpx
+
+    if not url.startswith(("http://", "https://", "webcal://")):
+        return RedirectResponse(
+            url="/calendars?error=Invalid+URL.+Must+start+with+http,+https,+or+webcal.",
+            status_code=303,
+        )
+
+    # webcal:// is just http:// in disguise
+    fetch_url = url.replace("webcal://", "https://", 1)
+
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=30) as client:
+            response = await client.get(fetch_url)
+            response.raise_for_status()
+            content = response.content
+    except Exception as e:
+        return RedirectResponse(
+            url=f"/calendars?error=Failed+to+fetch+URL:+{str(e)}",
+            status_code=303,
+        )
+
+    calendar_name = name or fetch_url.rstrip("/").split("/")[-1].replace(".ics", "") or "URL Calendar"
+
+    calendar = Calendar(
+        name=calendar_name,
+        source_type=SourceType.ICS_URL,
+        file_path=url,
+        color=color,
+        last_synced=datetime.utcnow(),
+    )
+    db.add(calendar)
+    db.commit()
+    db.refresh(calendar)
+
+    try:
+        events_data = parse_ics_content(content, calendar.id)
+        for event_data in events_data:
+            db.add(Event(**event_data))
+        db.commit()
+    except Exception as e:
+        db.delete(calendar)
+        db.commit()
+        return RedirectResponse(
+            url=f"/calendars?error=Failed+to+parse+calendar:+{str(e)}",
+            status_code=303,
+        )
+
+    return RedirectResponse(
+        url=f"/calendars?message=Imported+{len(events_data)}+events+from+{calendar_name}",
+        status_code=303,
+    )
 
 
 @router.post("/calendars/upload")
@@ -179,7 +336,27 @@ async def sync_calendar(calendar_id: int, db: Session = Depends(get_db)):
 
     events_data = []
 
-    if calendar.source_type == SourceType.ICS_FILE:
+    if calendar.source_type == SourceType.ICS_URL:
+        if not calendar.file_path:
+            return RedirectResponse(
+                url="/calendars?error=Calendar+URL+not+set",
+                status_code=303,
+            )
+        import httpx
+        fetch_url = calendar.file_path.replace("webcal://", "https://", 1)
+        try:
+            async with httpx.AsyncClient(follow_redirects=True, timeout=30) as client:
+                response = await client.get(fetch_url)
+                response.raise_for_status()
+                content = response.content
+        except Exception as e:
+            return RedirectResponse(
+                url=f"/calendars?error=Failed+to+fetch+URL:+{str(e)}",
+                status_code=303,
+            )
+        events_data = parse_ics_content(content, calendar.id)
+
+    elif calendar.source_type == SourceType.ICS_FILE:
         if not calendar.file_path:
             return RedirectResponse(
                 url="/calendars?error=ICS+file+path+not+set",

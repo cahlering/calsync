@@ -15,7 +15,7 @@ from app.config import settings
 # OAuth2 scopes for Google Calendar
 SCOPES = [
     "https://www.googleapis.com/auth/calendar.readonly",
-    "https://www.googleapis.com/auth/calendar.events.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
 ]
 
 
@@ -61,7 +61,6 @@ def get_authorization_url() -> tuple[str, str]:
     flow = get_oauth_flow()
     authorization_url, state = flow.authorization_url(
         access_type="offline",
-        include_granted_scopes="true",
         prompt="consent",
     )
     return authorization_url, state
@@ -354,3 +353,65 @@ def refresh_credentials_if_needed(credentials_data: dict) -> tuple[dict, bool]:
         return updated, True
 
     return credentials_data, False
+
+
+def import_events_to_google(
+    credentials_data: dict,
+    calendar_id: str,
+    events: list[dict],
+) -> tuple[int, int]:
+    """
+    Write ICS-parsed events to a Google Calendar.
+
+    Args:
+        credentials_data: Stored credentials dictionary
+        calendar_id: Google Calendar ID to write events into
+        events: List of event dicts from parse_ics_content
+
+    Returns:
+        Tuple of (inserted_count, skipped_count)
+    """
+    credentials = get_credentials_from_data(credentials_data)
+    service = get_calendar_service(credentials)
+
+    inserted = 0
+    skipped = 0
+
+    for event in events:
+        body = {"summary": event["title"]}
+
+        if event.get("description"):
+            body["description"] = event["description"]
+        if event.get("location"):
+            body["location"] = event["location"]
+        if event.get("uid"):
+            body["iCalUID"] = event["uid"]
+        if event.get("recurrence_rule"):
+            body["recurrence"] = [f"RRULE:{event['recurrence_rule']}"]
+
+        start_dt = event["start_time"]
+        end_dt = event["end_time"]
+
+        if event.get("all_day"):
+            body["start"] = {"date": start_dt.strftime("%Y-%m-%d")}
+            body["end"] = {"date": end_dt.strftime("%Y-%m-%d")}
+        else:
+            tz_str = event.get("timezone") or "UTC"
+            body["start"] = {"dateTime": start_dt.isoformat(), "timeZone": tz_str}
+            body["end"] = {"dateTime": end_dt.isoformat(), "timeZone": tz_str}
+
+        try:
+            service.events().import_(calendarId=calendar_id, body=body).execute()
+            inserted += 1
+        except Exception:
+            try:
+                service.events().insert(calendarId=calendar_id, body=body).execute()
+                inserted += 1
+            except Exception as e:
+                skipped += 1
+                last_error = str(e)
+
+    if skipped > 0 and inserted == 0:
+        raise RuntimeError(f"All events failed to import. Last error: {last_error}")
+
+    return inserted, skipped

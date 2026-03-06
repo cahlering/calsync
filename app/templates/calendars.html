@@ -8,6 +8,53 @@
 </div>
 
 <div class="grid grid-2">
+    <!-- Import from URL -->
+    <div class="card">
+        <div class="card-header">
+            <h2>Import from URL</h2>
+        </div>
+        <form action="/calendars/url" method="post">
+            <div class="form-group">
+                <label for="url">iCal URL</label>
+                <input type="text" name="url" id="url" class="form-control" placeholder="https://... or webcal://..." required>
+            </div>
+            <div class="form-group">
+                <label for="url_name">Calendar Name (optional)</label>
+                <input type="text" name="name" id="url_name" class="form-control" placeholder="My Calendar">
+            </div>
+            <div class="form-group">
+                <label for="url_color">Color</label>
+                <input type="color" name="color" id="url_color" value="#3498db" class="form-control" style="height: 40px; padding: 4px;">
+            </div>
+            <button type="submit" class="btn btn-primary">Import Calendar</button>
+        </form>
+    </div>
+
+    <!-- Import URL to Google Calendar -->
+    {% if google_calendars %}
+    <div class="card">
+        <div class="card-header">
+            <h2>Add iCal URL to Google Calendar</h2>
+        </div>
+        <form action="/calendars/url/to-google" method="post">
+            <div class="form-group">
+                <label for="google_url">iCal URL</label>
+                <input type="text" name="url" id="google_url" class="form-control" placeholder="https://... or webcal://..." required>
+            </div>
+            <div class="form-group">
+                <label for="target_calendar">Target Google Calendar</label>
+                <select name="calendar_id" id="target_calendar" class="form-control" required>
+                    {% for cal in google_calendars %}
+                    <option value="{{ cal.id }}">{{ cal.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary">Import to Google</button>
+        </form>
+        <p class="text-muted mt-1" style="font-size: 0.85rem;">Events will be written directly into your Google Calendar.</p>
+    </div>
+    {% endif %}
+
     <!-- Upload ICS File -->
     <div class="card">
         <div class="card-header">
@@ -68,6 +115,41 @@
         {% endif %}
     </div>
 </div>
+
+<!-- Import Additional Google Calendars -->
+{% if available_google_calendars %}
+<div class="card mt-2">
+    <div class="card-header">
+        <h2>Import Additional Google Calendars</h2>
+        <span class="text-muted">{{ available_google_calendars|length }} available</span>
+    </div>
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Access</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for cal in available_google_calendars %}
+            <tr>
+                <td>
+                    <span class="calendar-color" style="background: {{ cal.color or '#4285F4' }}"></span>
+                    {{ cal.name }}
+                </td>
+                <td><span class="badge badge-primary">{{ cal.access_role }}</span></td>
+                <td>
+                    <form action="/auth/google/calendars/{{ cal.id }}/import" method="post" style="display: inline;">
+                        <button type="submit" class="btn btn-outline btn-sm">Import</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
 
 <!-- Calendar List -->
 <div class="card mt-2">

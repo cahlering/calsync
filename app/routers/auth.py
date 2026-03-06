@@ -17,6 +17,21 @@ from app.services import google_cal
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
+
+@router.get("/google/debug")
+async def google_auth_debug():
+    """Temporary debug endpoint to inspect the OAuth URL."""
+    authorization_url, state = google_cal.get_authorization_url()
+    import urllib.parse
+    parsed = urllib.parse.urlparse(authorization_url)
+    params = urllib.parse.parse_qs(parsed.query)
+    return {
+        "redirect_uri": params.get("redirect_uri"),
+        "client_id": params.get("client_id"),
+        "scope": params.get("scope"),
+    }
+
+
 # In-memory state storage (use Redis in production)
 oauth_states: dict[str, dict] = {}
 

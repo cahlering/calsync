@@ -13,6 +13,7 @@ from app.database import Base
 class SourceType(str, enum.Enum):
     """Calendar source types."""
     ICS_FILE = "ics_file"
+    ICS_URL = "ics_url"
     GOOGLE = "google"
     OUTLOOK = "outlook"
     APPLE = "apple"
